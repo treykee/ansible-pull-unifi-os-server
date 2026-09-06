@@ -6,3 +6,7 @@
 # Ansible run artifacts
 *.retry
 .ansible/
+
+# A real virtualenv, if one is made here. The pinned requirements are source.
+/venv/*
+!/venv/requirements.txt

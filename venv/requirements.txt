@@ -1,0 +1,8 @@
+# Python toolchain for working on this repository.
+#
+# No molecule here, unlike the role repositories: this repo has no scenarios of
+# its own. What it produces is verified by installing requirements.yml and
+# parsing local.yml against it, which needs nothing beyond ansible-core.
+ansible-core>=2.16
+ansible-lint>=24.2
+yamllint>=1.35

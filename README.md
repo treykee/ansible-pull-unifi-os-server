@@ -104,7 +104,12 @@ machine. Set an exact version to make upgrades a commit here instead.
 
 ## Working on this repository
 
+Open the repo in the devcontainer; `postCreateCommand` installs the Python
+toolchain, fetches `requirements.yml` into the checkout the same way a managed
+host does, and runs a Podman preflight. Then:
+
 ```console
+make setup     # the same, by hand
 make lint      # yamllint + ansible-lint
 make syntax    # install requirements.yml, then parse local.yml
 make check     # dry-run pull against this machine

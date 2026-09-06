@@ -1,15 +1,19 @@
 # Helpers for working on this repository. None of these touch a managed host;
 # they check that what a host would pull is valid before it is committed.
 #
+#   make setup    one-off: install the Python and Ansible dependencies
 #   make deps     install the role and collections into this checkout
 #   make lint     yamllint + ansible-lint
 #   make syntax   parse local.yml the way a pull would
 #   make check    a dry-run pull against this machine
 #   make clean    remove the fetched dependencies
 
-.PHONY: deps lint syntax check clean all
+.PHONY: setup deps lint syntax check clean all
 
 all: lint syntax
+
+setup:
+	bash .devcontainer/post-create.sh
 
 deps:
 	ansible-galaxy role install --role-file requirements.yml --roles-path ./roles --force

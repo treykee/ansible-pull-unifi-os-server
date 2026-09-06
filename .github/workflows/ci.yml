@@ -25,7 +25,7 @@ jobs:
       - name: Install test dependencies.
         run: |
           python3 -m pip install --upgrade pip
-          python3 -m pip install ansible-core ansible-lint yamllint
+          python3 -m pip install -r venv/requirements.txt
 
       - name: Run yamllint and ansible-lint.
         run: |
@@ -48,10 +48,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install ansible-core.
+      - name: Install test dependencies.
         run: |
           python3 -m pip install --upgrade pip
-          python3 -m pip install ansible-core
+          python3 -m pip install -r venv/requirements.txt
 
       # Proves that what a managed host pulls actually resolves: the role and
       # collections install from requirements.yml, and local.yml parses against
