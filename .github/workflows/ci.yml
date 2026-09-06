@@ -1,0 +1,67 @@
+---
+name: CI
+on:   # yamllint disable-line rule:truthy
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out codebase.
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies.
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install ansible-core ansible-lint yamllint
+
+      - name: Run yamllint and ansible-lint.
+        run: |
+          yamllint .
+          ansible-lint .
+
+      - name: Check bootstrap.sh with shellcheck.
+        run: shellcheck bootstrap.sh
+
+  syntax:
+    name: Playbook syntax
+    runs-on: ubuntu-24.04
+    needs: lint
+    steps:
+      - name: Check out codebase.
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ansible-core.
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install ansible-core
+
+      # Proves that what a managed host pulls actually resolves: the role and
+      # collections install from requirements.yml, and local.yml parses against
+      # them.
+      - name: Install dependencies from requirements.yml.
+        run: |
+          ansible-galaxy role install \
+            --role-file requirements.yml --roles-path ./roles --force
+          ansible-galaxy collection install \
+            --requirements-file requirements.yml --collections-path ./collections --upgrade
+
+      - name: Syntax-check local.yml.
+        run: ansible-playbook --syntax-check --inventory inventory/hosts.yml local.yml

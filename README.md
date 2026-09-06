@@ -1,0 +1,130 @@
+# ansible-pull: UniFi OS Server
+
+Everything a machine needs to install and then keep
+[treykee.unifi_os_server](https://github.com/treykee/ansible-role-unifi-os-server)
+converged by pulling this repository, rather than by being pushed to from a
+control node.
+
+In pull mode there is no control node. Each host clones this repository on a
+schedule and runs the playbook against itself, which suits a UniFi OS Server
+box well: it is usually a single appliance-like machine, often behind NAT,
+that nobody wants to keep an inventory entry and SSH key for.
+
+## Quick start
+
+On the host that should run UniFi OS Server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/treykee/ansible-pull-unifi-os-server/main/bootstrap.sh | sudo bash
+```
+
+That installs `git` and `ansible-core`, clones this repository to
+`/var/lib/ansible-pull/unifi-os-server`, and performs the first pull. The first
+pull installs the systemd timer that performs every pull after it, so
+`bootstrap.sh` is a one-time step.
+
+Piping a URL into a root shell deserves a look first. From a checkout:
+
+```bash
+git clone https://github.com/treykee/ansible-pull-unifi-os-server.git
+sudo ./ansible-pull-unifi-os-server/bootstrap.sh
+```
+
+Verify afterwards:
+
+```bash
+systemctl list-timers ansible-pull-unifi-os-server.timer
+journalctl -u ansible-pull-unifi-os-server.service -n 50
+sudo uosserver status
+```
+
+## Before you use this as-is
+
+Two values in this repository are placeholders that only you can fill in:
+
+- `requirements.yml` points at the role's git URL.
+- `uos_pull_repo_url` in `group_vars/all.yml` points at **this** repository,
+  and is what the templated systemd unit pulls from. If you fork or rename,
+  change it, or every scheduled run will keep pulling the original.
+
+Both currently assume `github.com/treykee`.
+
+## What a pull does
+
+`ansible-pull` checks this repository out and then looks for `<fqdn>.yml`, then
+`<hostname>.yml`, and finally `local.yml`. Three plays run, in this order:
+
+1. **Dependencies.** `ansible-pull` has no galaxy support of its own — it
+   checks out a repository and runs a playbook, nothing more — so `local.yml`
+   installs `requirements.yml` itself, into `roles/` and `collections/` beside
+   the playbook.
+2. **Schedule.** The systemd service and timer are templated from
+   `templates/`, making the checkout self-scheduling. This runs *before* the
+   role so that a host whose role run is failing still keeps pulling, and can
+   therefore be repaired by a later commit here.
+3. **The role.** Included dynamically with `include_role`, because the role is
+   installed by play 1 of the same run and so does not exist when the playbook
+   is parsed.
+
+## Configuration
+
+`group_vars/all.yml` holds both the pull settings and the role variables.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `uos_pull_repo_url` | this repository | What the timer pulls from |
+| `uos_pull_branch` | `main` | Branch, tag or commit to check out |
+| `uos_pull_checkout_dir` | `/var/lib/ansible-pull/unifi-os-server` | Where the checkout lives |
+| `uos_pull_manage_schedule` | `true` | Whether this repo owns its own timer |
+| `uos_pull_on_calendar` | `*-*-* 03:00:00` | systemd `OnCalendar` expression |
+| `uos_pull_randomized_delay_sec` | `3600` | Jitter, so a fleet does not sync up |
+| `uos_pull_timeout_sec` | `3600` | Per-run limit; `0` means none |
+| `uos_pull_only_if_changed` | `false` | Run only when the checkout changed |
+
+Role variables are documented in the
+[role's README](https://github.com/treykee/ansible-role-unifi-os-server); the
+ones worth deciding deliberately for an unattended host are listed with
+comments in `group_vars/all.yml`.
+
+For one machine in a fleet, add `host_vars/<hostname>.yml`, or give it its own
+`<hostname>.yml` playbook beside `local.yml` — `ansible-pull` prefers that over
+`local.yml` automatically.
+
+### Two decisions worth making on purpose
+
+**Pin the role.** `requirements.yml` tracks the role's `main` branch. On
+anything you care about, change `version:` to a tag so an unreviewed upstream
+commit cannot be installed by tonight's timer.
+
+**Pin the release, or don't.** `unifi_os_server_version: latest` re-resolves
+against the Ubiquiti firmware API on every run, so a new UniFi OS Server build
+is installed the next time the timer fires. That is either the point of running
+a pull or a surprise upgrade of a device on your network, depending on the
+machine. Set an exact version to make upgrades a commit here instead.
+
+## Working on this repository
+
+```console
+make lint      # yamllint + ansible-lint
+make syntax    # install requirements.yml, then parse local.yml
+make check     # dry-run pull against this machine
+make deps      # just fetch the role and collections
+make clean     # remove them again
+```
+
+`roles/` and `collections/` are fetched artifacts and are gitignored; a pull
+reinstalls them every run.
+
+## Requirements
+
+The role's own requirements apply — x86-64 or arm64, systemd, glibc 2.31+,
+podman 4.9.3+, 2 GB RAM, 10 GB free — and are asserted before installation.
+Debian 13 and Ubuntu 24.04 satisfy the podman floor from their own
+repositories; Ubuntu 22.04 and Debian 12 do not.
+
+`bootstrap.sh` needs `apt-get`, `dnf` or `yum`, and installs only `git` and
+`ansible-core`. The role installs everything else.
+
+## License
+
+MIT

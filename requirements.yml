@@ -1,0 +1,15 @@
+---
+# Dependencies installed by local.yml on every pull. ansible-pull does NOT read
+# this file itself - it only checks out the repository and runs the playbook -
+# so the first play in local.yml installs these explicitly.
+roles:
+  # The role under management. 'version' is a branch, tag or commit: pin it to
+  # a tag on production hosts so a pull cannot pick up unreviewed changes.
+  - name: treykee.unifi_os_server
+    src: https://github.com/treykee/ansible-role-unifi-os-server.git
+    scm: git
+    version: main
+
+collections:
+  - name: ansible.posix
+  - name: community.general

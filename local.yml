@@ -1,0 +1,131 @@
+---
+# Entry point for ansible-pull.
+#
+# ansible-pull checks this repository out on the managed host and then looks
+# for <fqdn>.yml, then <hostname>.yml, and finally local.yml - so this file is
+# what runs unless a host-specific playbook sits beside it.
+#
+# The play order is deliberate. Dependencies come first because nothing else
+# works without them; the schedule comes second so that a host keeps pulling
+# (and so can be repaired by a later commit) even when the role run below is
+# failing; the role itself comes last.
+
+- name: Install the dependencies this checkout needs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  tasks:
+    # ansible-pull has no galaxy support of its own - it checks out the
+    # repository and runs a playbook, nothing more - so requirements.yml has to
+    # be installed from inside the playbook. Both directories are adjacent to
+    # this file, which is where Ansible already looks for roles and
+    # collections, so no extra path configuration is needed.
+    - name: Install the role from requirements.yml
+      ansible.builtin.command:
+        cmd: >-
+          ansible-galaxy role install
+          --role-file {{ playbook_dir }}/requirements.yml
+          --roles-path {{ playbook_dir }}/roles
+          --force
+      # --force is what makes a pull converge: without it galaxy skips a role
+      # that is already present, and a new upstream commit would never land.
+      changed_when: false
+
+    - name: Install the collections from requirements.yml
+      ansible.builtin.command:
+        cmd: >-
+          ansible-galaxy collection install
+          --requirements-file {{ playbook_dir }}/requirements.yml
+          --collections-path {{ playbook_dir }}/collections
+          --upgrade
+      changed_when: false
+
+- name: Manage the schedule that runs this repository
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: false
+  # Skipped wholesale when a host's schedule is driven by something else -
+  # a configuration management tool, a cron entry, or a person.
+  tags:
+    - schedule
+
+  tasks:
+    - name: Install the ansible-pull schedule
+      when: uos_pull_manage_schedule | bool
+      block:
+        # 'command -v' is a shell builtin, so this genuinely needs a shell.
+        # There is no portable external equivalent: 'which' is absent from
+        # minimal RHEL images, and the path differs between a distro package
+        # (/usr/bin) and a pip install (/usr/local/bin or a venv).
+        - name: Locate the ansible-pull binary  # noqa: command-instead-of-shell
+          when: not uos_pull_binary_path
+          ansible.builtin.shell:
+            cmd: command -v ansible-pull
+          register: _uos_pull_which
+          changed_when: false
+
+        - name: Set the ansible-pull binary path
+          ansible.builtin.set_fact:
+            uos_pull_binary: >-
+              {{ uos_pull_binary_path
+                 or (_uos_pull_which.stdout | default('') | trim) }}
+
+        - name: Assert the ansible-pull binary was found
+          ansible.builtin.assert:
+            that:
+              - uos_pull_binary | length > 0
+            fail_msg: >-
+              Could not locate ansible-pull. Set 'uos_pull_binary_path' to its
+              absolute path in group_vars/all.yml.
+            quiet: true
+
+        - name: Template the ansible-pull service unit
+          ansible.builtin.template:
+            src: ansible-pull.service.j2
+            dest: /etc/systemd/system/ansible-pull-unifi-os-server.service
+            owner: root
+            group: root
+            mode: "0644"
+          notify: Reload systemd
+
+        - name: Template the ansible-pull timer unit
+          ansible.builtin.template:
+            src: ansible-pull.timer.j2
+            dest: /etc/systemd/system/ansible-pull-unifi-os-server.timer
+            owner: root
+            group: root
+            mode: "0644"
+          notify: Reload systemd
+
+        - name: Reload systemd before touching the timer
+          ansible.builtin.meta: flush_handlers
+
+        - name: Enable the ansible-pull timer
+          ansible.builtin.systemd:
+            name: ansible-pull-unifi-os-server.timer
+            enabled: true
+            state: started
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+- name: Install UniFi OS Server
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+  tags:
+    - unifi
+
+  tasks:
+    # include_role rather than a 'roles:' entry: the role is installed by the
+    # first play in this same run, so it does not exist when this playbook is
+    # parsed. A static role reference would fail before the first play ever
+    # had a chance to fetch it.
+    - name: Run the treykee.unifi_os_server role
+      ansible.builtin.include_role:
+        name: treykee.unifi_os_server

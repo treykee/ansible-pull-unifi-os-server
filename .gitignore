@@ -1,0 +1,8 @@
+# Dependencies fetched by 'ansible-galaxy' at pull time. These are build
+# artifacts of a run, not source - local.yml reinstalls them every time.
+/roles/
+/collections/
+
+# Ansible run artifacts
+*.retry
+.ansible/

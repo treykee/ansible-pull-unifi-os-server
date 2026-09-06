@@ -1,0 +1,73 @@
+---
+# Variables for every host that pulls this repository. Override any of them for
+# a single machine by adding host_vars/<inventory_hostname>.yml, or by giving
+# that machine its own <hostname>.yml playbook beside local.yml.
+
+# --------------------------------------------------------------------------
+# The pull mechanism itself
+# --------------------------------------------------------------------------
+
+# Where this repository lives, and what to check out. Pin 'uos_pull_branch' to
+# a tag on production hosts so an unreviewed commit on the branch cannot be
+# picked up by the next scheduled run.
+uos_pull_repo_url: https://github.com/treykee/ansible-pull-unifi-os-server.git
+uos_pull_branch: main
+
+# Where ansible-pull keeps its checkout on the managed host. This must match
+# the value bootstrap.sh used, since the systemd unit templated below is what
+# performs every subsequent run.
+uos_pull_checkout_dir: /var/lib/ansible-pull/unifi-os-server
+
+# Whether this repository manages the systemd timer that runs it. Leaving this
+# true makes the checkout self-scheduling: bootstrap.sh performs the first run,
+# and that run installs the timer responsible for all the others.
+uos_pull_manage_schedule: true
+
+# systemd OnCalendar expression for the timer, plus a randomized delay so a
+# fleet of machines does not hit the git host in the same second.
+uos_pull_on_calendar: "*-*-* 03:00:00"
+uos_pull_randomized_delay_sec: 3600
+
+# Absolute path to the ansible-pull binary used by the templated systemd unit.
+# Leave empty to detect it during the run; set it when ansible-core lives
+# somewhere unusual, such as a virtualenv.
+uos_pull_binary_path: ""
+
+# How long a single run may take before systemd kills it. The UniFi OS Server
+# installer is roughly 800 MB followed by a container image import, so the
+# systemd default of 90 seconds is far too short. Set to 0 for no limit.
+uos_pull_timeout_sec: 3600
+
+# Run the playbook only when the checkout actually changed. Off by default:
+# the point of a scheduled pull is to correct drift on the host, which happens
+# without any commit to this repository.
+uos_pull_only_if_changed: false
+
+# --------------------------------------------------------------------------
+# treykee.unifi_os_server
+#
+# Defaults for every variable below live in the role. Listed here are the ones
+# worth deciding deliberately for a pull-managed host; see the role's README
+# for the full set.
+# --------------------------------------------------------------------------
+
+# 'latest' re-resolves against the Ubiquiti firmware API on every run, so a new
+# upstream build is installed the next time the timer fires. Pin an exact
+# release (for example "5.1.37") if upgrades should be a deliberate commit to
+# this repository rather than something that happens overnight.
+unifi_os_server_version: latest
+
+unifi_os_server_install_prerequisites: true
+unifi_os_server_install_application: true
+unifi_os_server_assert_requirements: true
+
+unifi_os_server_service_enabled: true
+unifi_os_server_service_state: started
+
+# Accounts that may drive the 'uosserver' CLI without root.
+unifi_os_server_console_users: []
+
+unifi_os_server_web_port: 11443
+unifi_os_server_manage_firewall: true
+unifi_os_server_firewalld_zone: public
+unifi_os_server_include_optional_ports: false

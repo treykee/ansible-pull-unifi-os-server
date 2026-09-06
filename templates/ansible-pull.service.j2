@@ -1,0 +1,32 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Converge this host with ansible-pull (UniFi OS Server)
+Documentation={{ uos_pull_repo_url }}
+# The pull needs to reach the git host and, for a 'latest' install, the
+# Ubiquiti firmware API.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+{% if uos_pull_timeout_sec | int > 0 %}
+# The UniFi OS Server installer is a large download followed by a container
+# image import; the default 90s start timeout is nowhere near enough.
+TimeoutStartSec={{ uos_pull_timeout_sec }}
+{% else %}
+TimeoutStartSec=infinity
+{% endif %}
+Environment=ANSIBLE_FORCE_COLOR=0
+Environment=PY_COLORS=0
+ExecStart={{ uos_pull_binary }} \
+    --url {{ uos_pull_repo_url }} \
+    --checkout {{ uos_pull_branch }} \
+    --directory {{ uos_pull_checkout_dir }} \
+    --inventory {{ uos_pull_checkout_dir }}/inventory/hosts.yml \
+{% if uos_pull_only_if_changed | bool %}
+    --only-if-changed \
+{% endif %}
+    local.yml
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Schedule for ansible-pull (UniFi OS Server)
+
+[Timer]
+OnCalendar={{ uos_pull_on_calendar }}
+# Spread a fleet out so every machine does not hit the git host at once.
+RandomizedDelaySec={{ uos_pull_randomized_delay_sec }}
+# Catch up after downtime rather than skipping to the next window.
+Persistent=true
+Unit=ansible-pull-unifi-os-server.service
+
+[Install]
+WantedBy=timers.target
