@@ -11,6 +11,10 @@ set -euo pipefail
 WORKSPACE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${WORKSPACE}"
 
+# The role in requirements.yml is fetched with git, so the container needs the
+# host's SSH identity before anything tries to clone.
+bash "${WORKSPACE}/.devcontainer/ssh-from-host.sh"
+
 if [[ -f venv/requirements.txt ]]; then
   python3 -m pip install --quiet --upgrade pip
   python3 -m pip install --quiet -r venv/requirements.txt
