@@ -1,10 +1,4 @@
 ---
-# Don't let ansible-lint install requirements.yml itself: the role is a private
-# repository it cannot clone anonymously, and local.yml includes the role
-# dynamically, so linting does not need it. The 'syntax' CI job installs the
-# real dependencies with credentials.
-offline: true
-
 exclude_paths:
   - .vscode/
   - .github/

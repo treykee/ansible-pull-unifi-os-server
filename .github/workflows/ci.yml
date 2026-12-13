@@ -53,21 +53,6 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -r venv/requirements.txt
 
-      # The role lives in a private repository, which the workflow's own
-      # GITHUB_TOKEN cannot read. ROLE_REPO_TOKEN is a fine-grained token with
-      # read-only Contents access to treykee/ansible-role-unifi-os-server; git
-      # uses it for github.com URLs for the rest of this job only.
-      - name: Let git read the private role repository.
-        env:
-          ROLE_REPO_TOKEN: ${{ secrets.ROLE_REPO_TOKEN }}
-        run: |
-          if [ -z "${ROLE_REPO_TOKEN}" ]; then
-            echo "::error::Secret ROLE_REPO_TOKEN is not set, so the private role cannot be installed."
-            exit 1
-          fi
-          git config --global \
-            url."https://x-access-token:${ROLE_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
-
       # Proves that what a managed host pulls actually resolves: the role and
       # collections install from requirements.yml, and local.yml parses against
       # them.
