@@ -41,6 +41,43 @@
           --upgrade
       changed_when: false
 
+- name: Load this host's private settings
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  # Always runs: every later play may depend on what this file sets.
+  tags:
+    - always
+
+  tasks:
+    # Host-specific values and secrets (console hostname, ACME and DNS
+    # credentials, a legacy backup path) live in a root-only file on the host,
+    # never in this public repository. include_vars outranks group_vars, so
+    # anything set there wins, and it stays set for every play that follows.
+    - name: Look for the host's private settings file
+      ansible.builtin.stat:
+        path: "{{ uos_pull_host_vars_file }}"
+      register: _uos_pull_host_vars
+
+    - name: Refuse a private settings file others can read
+      when: _uos_pull_host_vars.stat.exists
+      ansible.builtin.assert:
+        that:
+          - _uos_pull_host_vars.stat.pw_name == 'root'
+          - not _uos_pull_host_vars.stat.roth
+          - not _uos_pull_host_vars.stat.woth
+          - not _uos_pull_host_vars.stat.wgrp
+        fail_msg: >-
+          {{ uos_pull_host_vars_file }} may hold credentials, so it must be owned by root and
+          not readable by other users: sudo chown root:root {{ uos_pull_host_vars_file }} &&
+          sudo chmod 600 {{ uos_pull_host_vars_file }}
+        quiet: true
+
+    - name: Load the host's private settings
+      when: _uos_pull_host_vars.stat.exists
+      ansible.builtin.include_vars:
+        file: "{{ uos_pull_host_vars_file }}"
+
 - name: Manage the schedule that runs this repository
   hosts: localhost
   connection: local
@@ -129,3 +166,34 @@
     - name: Run the treykee.unifi_os_server role
       ansible.builtin.include_role:
         name: treykee.unifi_os_server
+
+- name: Serve the UniFi OS Server console on 443 with a trusted certificate
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+  tags:
+    - proxy
+
+  tasks:
+    - name: Configure the reverse proxy and its certificate
+      when: uos_pull_reverse_proxy_enabled | bool
+      block:
+        - name: Assert the console hostname is set
+          ansible.builtin.assert:
+            that:
+              - uos_pull_console_hostname | length > 0
+            fail_msg: >-
+              'uos_pull_reverse_proxy_enabled' is true but 'uos_pull_console_hostname' is empty.
+              Set both in {{ uos_pull_host_vars_file }}; see docs/operating.md.
+            quiet: true
+
+        # nginx first: it serves the site on a placeholder certificate until
+        # the ACME role issues the real one and reloads it.
+        - name: Run the treykee.nginx_reverse_proxy role
+          ansible.builtin.include_role:
+            name: treykee.nginx_reverse_proxy
+
+        - name: Run the treykee.acme_certificate role
+          ansible.builtin.include_role:
+            name: treykee.acme_certificate

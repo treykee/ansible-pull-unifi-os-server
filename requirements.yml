@@ -3,13 +3,31 @@
 # this file itself - it only checks out the repository and runs the playbook -
 # so the first play in local.yml installs these explicitly.
 roles:
-  # The role under management. 'version' is a branch, tag or commit: pin it to
-  # a tag on production hosts so a pull cannot pick up unreviewed changes.
+  # 'version' is a branch, tag or commit: pin these to tags on production hosts
+  # so a pull cannot pick up unreviewed changes.
   - name: treykee.unifi_os_server
     src: https://github.com/treykee/ansible-role-unifi-os-server.git
     scm: git
     version: main
+  # Only used when 'uos_pull_reverse_proxy_enabled' is true.
+  - name: treykee.nginx_reverse_proxy
+    src: https://github.com/treykee/ansible-role-nginx-reverse-proxy.git
+    scm: git
+    version: master
+  - name: treykee.acme_certificate
+    src: https://github.com/treykee/ansible-role-acme-certificate.git
+    scm: git
+    version: master
 
+# Upper bounds keep every pull working on the ansible-core 2.16 that Ubuntu
+# 24.04 and Debian 13 install from apt (which bootstrap.sh uses): the next
+# major of each of these requires ansible-core 2.17.
 collections:
   - name: ansible.posix
+    version: ">=1.5.0,<3.0.0"
   - name: community.general
+    version: ">=9.0.0,<12.0.0"
+  - name: community.crypto
+    version: ">=2.18.0,<3.0.0"
+  - name: community.dns
+    version: ">=3.0.0,<4.0.0"
