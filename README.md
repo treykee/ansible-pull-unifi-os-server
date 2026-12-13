@@ -102,6 +102,14 @@ is installed the next time the timer fires. That is either the point of running
 a pull or a surprise upgrade of a device on your network, depending on the
 machine. Set an exact version to make upgrades a commit here instead.
 
+### Replacing a legacy UniFi Network Server
+
+Pulled onto a machine still running the old Java/MongoDB controller, the first
+run archives it, masks it and installs UniFi OS Server in its place; you then
+restore its `.unf` in the new console. It will not start without a recent
+backup on the host. The runbook is in
+[docs/operating.md](docs/operating.md#migrating-a-legacy-unifi-network-server-raspberry-pi).
+
 ## Working on this repository
 
 Open the repo in the devcontainer; `postCreateCommand` installs the Python

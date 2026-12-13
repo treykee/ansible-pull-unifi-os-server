@@ -71,3 +71,22 @@ unifi_os_server_web_port: 11443
 unifi_os_server_manage_firewall: true
 unifi_os_server_firewalld_zone: public
 unifi_os_server_include_optional_ports: false
+
+# --------------------------------------------------------------------------
+# Migration from the legacy UniFi Network Server
+#
+# On a host still running the old Java/MongoDB controller, the first pull
+# archives it (data, MongoDB, config, keystore, logs and every .unf) under
+# 'unifi_os_server_legacy_archive_dir', masks the 'unifi' unit and installs
+# UniFi OS Server in its place, rolling back if the install fails. It refuses
+# to start without a .unf newer than the age limit, and does nothing on hosts
+# with no legacy install or with the MIGRATED marker already written. See
+# docs/operating.md for the full runbook, including the manual restore.
+# --------------------------------------------------------------------------
+unifi_os_server_migrate_legacy_network: true
+
+# Leave empty to use the newest auto-backup or a .unf dropped in the legacy
+# backup directory; or set the path of a backup copied onto the host.
+unifi_os_server_legacy_backup_file: ""
+unifi_os_server_legacy_backup_max_age_hours: 24
+unifi_os_server_legacy_archive_dir: /var/backups/unifi-network-legacy
