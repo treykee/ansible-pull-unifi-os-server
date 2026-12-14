@@ -80,6 +80,9 @@ Both currently assume `github.com/treykee`.
 | `uos_pull_randomized_delay_sec` | `3600` | Jitter, so a fleet does not sync up |
 | `uos_pull_timeout_sec` | `3600` | Per-run limit; `0` means none |
 | `uos_pull_only_if_changed` | `false` | Run only when the checkout changed |
+| `uos_pull_host_vars_file` | `/etc/ansible-pull/unifi-os-server.yml` | Root-only file for host values and secrets |
+| `uos_pull_reverse_proxy_enabled` | `false` | Serve the console on 443 via nginx + ZeroSSL |
+| `uos_pull_console_hostname` | `""` | Name on the certificate; set in the host file |
 
 Role variables are documented in the
 [role's README](https://github.com/treykee/ansible-role-unifi-os-server); the
@@ -109,6 +112,14 @@ run archives it, masks it and installs UniFi OS Server in its place; you then
 restore its `.unf` in the new console. It will not start without a recent
 backup on the host. The runbook is in
 [docs/operating.md](docs/operating.md#migrating-a-legacy-unifi-network-server-raspberry-pi).
+
+### Console on 443 with a real certificate
+
+Optionally, nginx serves the console on port 443 with a ZeroSSL certificate
+obtained through Cloudflare DNS, renewed by the nightly pull. It is off by
+default and configured entirely in the host's private settings file, so no
+hostname or credential is ever committed here. See
+[docs/operating.md](docs/operating.md#serving-the-console-on-443-with-a-zerossl-certificate).
 
 ## Working on this repository
 

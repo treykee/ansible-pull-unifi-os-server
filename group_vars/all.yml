@@ -38,6 +38,10 @@ uos_pull_binary_path: ""
 # systemd default of 90 seconds is far too short. Set to 0 for no limit.
 uos_pull_timeout_sec: 3600
 
+# Root-only YAML file on the host for its own values and secrets, loaded on
+# every pull if it exists. See docs/operating.md for what goes in it.
+uos_pull_host_vars_file: /etc/ansible-pull/unifi-os-server.yml
+
 # Run the playbook only when the checkout actually changed. Off by default:
 # the point of a scheduled pull is to correct drift on the host, which happens
 # without any commit to this repository.
@@ -90,3 +94,39 @@ unifi_os_server_migrate_legacy_network: true
 unifi_os_server_legacy_backup_file: ""
 unifi_os_server_legacy_backup_max_age_hours: 24
 unifi_os_server_legacy_archive_dir: /var/backups/unifi-network-legacy
+
+# --------------------------------------------------------------------------
+# Console on port 443 behind nginx, with a ZeroSSL certificate
+#
+# Off by default. Turn it on, and set the hostname and credentials, in the
+# host's private settings file ('uos_pull_host_vars_file'), never here: this
+# repository is public. docs/operating.md has the full setup.
+# --------------------------------------------------------------------------
+uos_pull_reverse_proxy_enabled: false
+uos_pull_console_hostname: ""
+uos_pull_certificate_name: unifi-os-server
+
+# treykee.acme_certificate: ZeroSSL, DNS-01 through Cloudflare, so the console
+# can stay LAN-only. Credentials come from the private settings file:
+#   acme_certificate_terms_agreed, acme_certificate_account_email,
+#   acme_certificate_eab_kid, acme_certificate_eab_hmac_key,
+#   acme_certificate_cloudflare_api_token
+acme_certificate_directory: https://acme.zerossl.com/v2/DV90
+acme_certificate_challenge: dns-01
+acme_certificate_dns_provider: cloudflare
+acme_certificate_certificates:
+  - name: "{{ uos_pull_certificate_name }}"
+    domains:
+      - "{{ uos_pull_console_hostname }}"
+    reload_services:
+      - nginx
+
+# treykee.nginx_reverse_proxy: 443 -> the console on loopback. Port 80 only
+# redirects to HTTPS.
+nginx_reverse_proxy_sites:
+  - name: unifi-os-server
+    server_names:
+      - "{{ uos_pull_console_hostname }}"
+    upstream: "https://127.0.0.1:{{ unifi_os_server_web_port }}"
+    certificate: "/etc/ssl/acme/{{ uos_pull_certificate_name }}/fullchain.pem"
+    certificate_key: "/etc/ssl/acme/{{ uos_pull_certificate_name }}/privkey.pem"

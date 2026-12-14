@@ -176,3 +176,103 @@ stop and disable `uosserver`, unmask `unifi`, enable and start it. On a
 pull-managed host, pause the timer or set
 `unifi_os_server_migrate_legacy_network: false` first so the next pull does
 not fight you.
+
+## The host's private settings file
+
+Anything specific to one host, and every secret, goes in
+`/etc/ansible-pull/unifi-os-server.yml` on that host (`uos_pull_host_vars_file`),
+not in this repository: the repository is public. Every pull loads the file if
+it exists, after `group_vars`, so it can set or override any variable. The run
+stops if the file is readable by anyone but root.
+
+```bash
+sudo install -d -m 700 /etc/ansible-pull
+sudo install -m 600 /dev/null /etc/ansible-pull/unifi-os-server.yml
+sudoedit /etc/ansible-pull/unifi-os-server.yml
+```
+
+## Serving the console on 443 with a ZeroSSL certificate
+
+Optional. nginx listens on 443 with a ZeroSSL certificate and forwards to the
+console on `127.0.0.1:11443`; port 80 redirects to HTTPS. The certificate is
+obtained with a DNS-01 challenge through Cloudflare, so the console never has to
+be reachable from the internet, and it renews on the nightly pull once fewer
+than 30 days remain.
+
+### What you need
+
+1. **A hostname for the console** in a zone hosted on Cloudflare, e.g.
+   `unifi.example.com`. Point it at the host's LAN address with an `A` record
+   (DNS only, grey cloud) or your local DNS server; ZeroSSL only looks at the
+   TXT records, so the address can be private.
+2. **ZeroSSL EAB credentials.** Sign in at <https://app.zerossl.com/developer>
+   and generate *EAB Credentials*: an EAB KID and an EAB HMAC key. They are used
+   once, to register the ACME account; the account key on the host is what
+   authenticates after that.
+3. **A Cloudflare API token.** *My Profile › API Tokens › Create Token ›
+   Edit zone DNS*, with **Zone › DNS › Edit** limited to that one zone.
+
+### Turn it on
+
+Add to the private settings file:
+
+```yaml
+uos_pull_reverse_proxy_enabled: true
+uos_pull_console_hostname: unifi.example.com
+
+acme_certificate_terms_agreed: true              # you accept ZeroSSL's terms
+acme_certificate_account_email: you@example.com
+acme_certificate_eab_kid: "..."
+acme_certificate_eab_hmac_key: "..."
+acme_certificate_cloudflare_api_token: "..."
+```
+
+Then run a pull, or wait for the timer:
+
+```bash
+sudo systemctl start ansible-pull-unifi-os-server.service
+journalctl -u ansible-pull-unifi-os-server.service -f
+```
+
+Only the proxy and certificate, without touching UniFi OS Server:
+
+```bash
+sudo ansible-pull ... --tags proxy local.yml
+```
+
+### What happens
+
+1. nginx is installed and configured for the hostname. If the certificate does
+   not exist yet, a one-day self-signed placeholder lets nginx start.
+2. The ACME account is registered with ZeroSSL (first run only), a key and CSR
+   are created under `/etc/ssl/acme/unifi-os-server/`, the
+   `_acme-challenge` TXT record is published in Cloudflare and checked on
+   Cloudflare's name servers, ZeroSSL validates it, the certificate is saved,
+   the record is removed, and nginx is reloaded.
+3. Later pulls do nothing until the certificate is within 30 days of expiry.
+
+### Checking it
+
+```bash
+curl -sI https://unifi.example.com/ | head -1
+echo | openssl s_client -connect unifi.example.com:443 -servername unifi.example.com 2>/dev/null \
+  | openssl x509 -noout -issuer -dates
+sudo ls -l /etc/ssl/acme/unifi-os-server/
+```
+
+The issuer should be ZeroSSL, not the hostname (which is the placeholder).
+
+### If it fails
+
+- **"Another program already listens on 443 (…)"** — something else has the
+  port; the message names it. If it is UniFi OS Server itself, turn off its
+  own HTTPS redirection on 443, or set `https_port` on the site to something
+  else.
+- **"needs 'acme_certificate_eab_kid' …"** — the EAB credentials are missing
+  from the private settings file.
+- **TXT record never appears / Cloudflare 403** — the token lacks
+  Zone › DNS › Edit on that zone, or the hostname is in a different zone; set
+  `acme_certificate_dns_zone` if the zone is not the last two labels of the
+  name.
+- Port 11443 stays open, so the console is still reachable directly if the
+  proxy breaks.
