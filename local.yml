@@ -14,6 +14,10 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  # Every later play needs these, so install them whatever --tags selects;
+  # otherwise '--tags proxy' runs a role that was never downloaded.
+  tags:
+    - always
 
   tasks:
     # ansible-pull has no galaxy support of its own - it checks out the
