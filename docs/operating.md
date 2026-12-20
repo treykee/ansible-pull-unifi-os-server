@@ -169,6 +169,39 @@ sudo uosserver status
 5. Update bookmarks and firewall rules: the console is on 11443, and the guest
    portal moves from 8843 to 8444.
 
+### Removing the legacy install for good
+
+Once the restored console has been running long enough that you would not roll
+back, remove the old controller so nothing can conflict with UniFi OS Server
+later. Run one pull with the purge switched on:
+
+```bash
+sudo ansible-pull \
+  --url https://github.com/treykee/ansible-pull-unifi-os-server.git \
+  --checkout main \
+  --directory /var/lib/ansible-pull/unifi-os-server \
+  --inventory /var/lib/ansible-pull/unifi-os-server/inventory/hosts.yml \
+  --tags unifi \
+  -e unifi_os_server_purge_legacy_network=true \
+  local.yml
+```
+
+It removes nothing unless UniFi OS Server is running, the legacy unit is
+stopped, and the migration archive passes its checksums and contains every
+path it is about to delete. It then purges the `unifi` package, deletes the
+legacy files, removes Ubiquiti's apt repository, and writes
+`/var/backups/unifi-network-legacy/PURGED` listing what went. The archive
+itself is kept — copy it off the host if you want it somewhere safer — and
+`unifi.service` stays masked.
+
+MongoDB is kept unless you add `-e unifi_os_server_purge_legacy_mongodb=true`;
+Java and other leftover dependencies unless you add
+`-e unifi_os_server_legacy_purge_autoremove=true` (which also removes any other
+orphaned packages on the host).
+
+After a purge, rolling back means restoring from the archive rather than
+unmasking the old unit.
+
 ### Rolling back
 
 `README.txt` in the archive lists the exact commands for this host. In short:
